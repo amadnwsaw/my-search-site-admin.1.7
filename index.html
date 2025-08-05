@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NovaSeek 後台管理</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: 'Roboto', sans-serif;
+      background: #0a0a1a;
+      color: #eee;
+    }
+    header {
+      background: #1f1f3a;
+      padding: 16px;
+      text-align: center;
+      font-size: 1.5rem;
+      color: #a178ff;
+      font-weight: bold;
+    }
+    nav {
+      display: flex;
+      justify-content: center;
+      gap: 16px;
+      background: #14142b;
+      padding: 12px 0;
+    }
+    nav button {
+      background: #2b2b5e;
+      border: none;
+      padding: 10px 20px;
+      color: #fff;
+      font-weight: 600;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+    nav button.active {
+      background: #a178ff;
+      color: #0a0a1a;
+    }
+    section {
+      display: none;
+      max-width: 960px;
+      margin: auto;
+      padding: 24px;
+    }
+    section.active {
+      display: block;
+    }
+    canvas {
+      background: #fff;
+      padding: 16px;
+      border-radius: 12px;
+      margin-top: 24px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 24px;
+    }
+    th, td {
+      padding: 12px;
+      border-bottom: 1px solid #333366;
+      text-align: left;
+    }
+    th {
+      background: #2c2c5a;
+    }
+    tr:hover {
+      background: #3c3c8a;
+    }
+  </style>
+</head>
+<body>
+
+<header>NovaSeek 後台管理</header>
+<nav>
+  <button class="tab-button active" data-tab="logs">搜尋紀錄</button>
+  <button class="tab-button" data-tab="charts">統計圖表</button>
+  <button class="tab-button" data-tab="ai">AI 建議關鍵字</button>
+</nav>
+
+<section id="logs" class="active">
+  <h2>📜 搜尋紀錄</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>IP</th>
+        <th>關鍵字</th>
+        <th>時間</th>
+      </tr>
+    </thead>
+    <tbody id="logTableBody">
+      <!-- JS 載入內容 -->
+    </tbody>
+  </table>
+</section>
+
+<section id="charts">
+  <h2>📊 搜尋統計</h2>
+  <canvas id="dailyChart" width="400" height="200"></canvas>
+  <canvas id="hotKeywordsChart" width="400" height="200"></canvas>
+</section>
+
+<section id="ai">
+  <h2>🤖 AI 建議關鍵字</h2>
+  <ul id="aiSuggestions">
+    <!-- JS 載入內容 -->
+  </ul>
+</section>
+
+<!-- Firebase SDK + Chart.js -->
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.3.0/firebase-app.js";
+import { getFirestore, collection, getDocs } from "https://www.gstatic.com/firebasejs/10.3.0/firebase-firestore.js";
+import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.3.0/firebase-auth.js";
+import Chart from "https://cdn.jsdelivr.net/npm/chart.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyA7K4x1Di_xUaVt7MF08LfumJxc10dqa3c",
+  authDomain: "sample-firebase-ai-app-df21b.firebaseapp.com",
+  projectId: "sample-firebase-ai-app-df21b",
+  storageBucket: "sample-firebase-ai-app-df21b.appspot.com",
+  messagingSenderId: "762970139210",
+  appId: "1:762970139210:web:149e9ab5e9593a484cd4b3"
+};
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+const auth = getAuth();
+
+// 登入狀態確認
+onAuthStateChanged(auth, user => {
+  if (!user) {
+    window.location.href = "login.html";
+  }
+});
+
+// 切換 Tabs
+const tabs = document.querySelectorAll('.tab-button');
+const sections = document.querySelectorAll('section');
+tabs.forEach(btn => {
+  btn.addEventListener('click', () => {
+    tabs.forEach(b => b.classList.remove('active'));
+    sections.forEach(s => s.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById(btn.dataset.tab).classList.add('active');
+  });
+});
+
+// 讀取搜尋紀錄
+async function loadLogs() {
+  const logsSnapshot = await getDocs(collection(db, "searchLogs"));
+  const tbody = document.getElementById("logTableBody");
+  logsSnapshot.forEach(doc => {
+    const data = doc.data();
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td>${data.ip || '-'}</td><td>${data.keyword}</td><td>${new Date(data.timestamp).toLocaleString()}</td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+// 統計圖表（每日數量、熱門關鍵字）
+async function renderCharts() {
+  const logsSnapshot = await getDocs(collection(db, "searchLogs"));
+  const dailyCounts = {};
+  const keywordCounts = {};
+  logsSnapshot.forEach(doc => {
+    const data = doc.data();
+    const day = new Date(data.timestamp).toLocaleDateString();
+    dailyCounts[day] = (dailyCounts[day] || 0) + 1;
+    keywordCounts[data.keyword] = (keywordCounts[data.keyword] || 0) + 1;
+  });
+
+  new Chart(document.getElementById("dailyChart"), {
+    type: 'line',
+    data: {
+      labels: Object.keys(dailyCounts),
+      datasets: [{
+        label: '每日搜尋次數',
+        data: Object.values(dailyCounts),
+        borderColor: '#a178ff',
+        fill: false
+      }]
+    }
+  });
+
+  new Chart(document.getElementById("hotKeywordsChart"), {
+    type: 'bar',
+    data: {
+      labels: Object.keys(keywordCounts),
+      datasets: [{
+        label: '熱門關鍵字',
+        data: Object.values(keywordCounts),
+        backgroundColor: '#7050ff'
+      }]
+    }
+  });
+}
+
+// AI 建議關鍵字
+async function renderSuggestions() {
+  const logsSnapshot = await getDocs(collection(db, "searchLogs"));
+  const keywordCounts = {};
+  logsSnapshot.forEach(doc => {
+    const kw = doc.data().keyword;
+    keywordCounts[kw] = (keywordCounts[kw] || 0) + 1;
+  });
+  const sorted = Object.entries(keywordCounts).sort((a, b) => b[1] - a[1]);
+  const ul = document.getElementById("aiSuggestions");
+  sorted.slice(0, 10).forEach(([kw, count]) => {
+    const li = document.createElement("li");
+    li.textContent = `${kw}（${count} 次）`;
+    ul.appendChild(li);
+  });
+}
+
+loadLogs();
+renderCharts();
+renderSuggestions();
+</script>
+
+</body>
+</html>
